@@ -1,0 +1,26 @@
+{
+  "safety_controller_policy": {
+    "allow_llm_physical_control": false,
+    "blocked_control_domains": [
+      "fire_suppression_actuation",
+      "electrical_breaker_switching",
+      "machinery_start_stop",
+      "security_door_unlock_lock",
+      "emergency_shutdown_esd"
+    ],
+    "escalation_note": "AGNI-OPERATOR is an advisory safety intelligence layer. All physical actuations must be performed by authorized personnel or a certified hardware safety controller."
+  },
+  "rag": {
+    "default_top_k": 6,
+    "candidate_pool_k": 18,
+    "min_score_threshold": 0.05,
+    "max_chunk_chars_in_prompt": 1400
+  },
+  "source_classification_labels": {
+    "verified_source": "Verified Regulatory / Technical / CSB Source",
+    "live_factory_data": "Live Factory Telemetry",
+    "historical_info": "Historical Incident / Inspection Record",
+    "synthetic_example": "Synthetic Test Fixture (Simulated — Not Live Equipment)",
+    "unavailable": "Unavailable / Insufficient Coverage"
+  }
+}
