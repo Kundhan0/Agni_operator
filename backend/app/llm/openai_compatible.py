@@ -42,8 +42,12 @@ class OpenAICompatibleProvider(BaseLLMProvider):
         self.default_temperature = settings.llm_temperature
         self.default_max_tokens = settings.llm_max_tokens
 
+    def _is_local_endpoint(self) -> bool:
+        lower = self.base_url.lower()
+        return any(host in lower for host in ("localhost", "127.0.0.1", "host.docker.internal", "://ollama", "://vllm"))
+
     def is_configured(self) -> bool:
-        return bool(self._api_key and self.base_url and self.model_name)
+        return bool(self.base_url and self.model_name and (self._api_key or self._is_local_endpoint()))
 
     def _serialize_messages(self, messages: List[LLMMessage]) -> List[Dict[str, Any]]:
         serialized: List[Dict[str, Any]] = []
@@ -66,10 +70,9 @@ class OpenAICompatibleProvider(BaseLLMProvider):
                 f"LLM provider '{self.provider_name}' is not configured with an API key."
             )
 
-        headers = {
-            "Authorization": f"Bearer {self._api_key}",
-            "Content-Type": "application/json",
-        }
+        headers = {"Content-Type": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
         url = f"{self.base_url}/chat/completions"
 
         @retry(
@@ -116,6 +119,8 @@ class OpenAICompatibleProvider(BaseLLMProvider):
             "temperature": self.default_temperature if temperature is None else temperature,
             "max_tokens": self.default_max_tokens if max_tokens is None else max_tokens,
         }
+        if "integrate.api.nvidia.com" in self.base_url.lower() and "nemotron" in self.model_name.lower():
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"

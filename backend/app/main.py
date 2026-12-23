@@ -26,7 +26,15 @@ async def lifespan(_app: FastAPI):
 
     container = get_container()
     if container.qdrant_store.count_points() == 0:
-        container.qdrant_store.ingest_from_jsonl()
+        try:
+            container.qdrant_store.ingest_from_jsonl()
+        except FileNotFoundError as exc:
+            logger.warning(
+                "Qdrant knowledge corpus not found at DATA_ROOT=%s (%s). "
+                "Starting in degraded RAG mode (0 indexed chunks); set DATA_ROOT or run scripts/ingest_qdrant.py.",
+                settings.resolved_data_root,
+                exc,
+            )
     logger.info(
         "AGNI-OPERATOR ready (Qdrant points=%d, LLM configured=%s)",
         container.qdrant_store.count_points(),

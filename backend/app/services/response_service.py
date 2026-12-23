@@ -67,74 +67,113 @@ class ResponseGenerationService:
         # 1. Dangerous situation / factory condition overview
         if "get_factory_safety_summary" in tool_outputs:
             summary = tool_outputs["get_factory_safety_summary"]
-            risk = summary["risk_overview"]
-            anoms = summary["sensor_anomalies"]
-            preds = summary["fire_predictions_vs_detections"]["predictions"]
-            dets = summary["fire_predictions_vs_detections"]["confirmed_or_sensor_detections"]
-            mach = summary["machinery"]
-
-            sections.append("### [Synthetic Test Fixtures] Current Plant Safety & Operational Status")
-            sections.append(
-                f"- **Overall Condition:** `{risk['overall_condition']}` *(Note: All operational telemetry is synthetic test fixture data; no live factory hardware is connected.)*\n"
-                f"- **Confirmed Fire Detections:** `{risk['confirmed_fire_count']}` (vs. `{risk['fire_prediction_warnings']}` predictive thermal warning)\n"
-                f"- **Active Sensor Anomalies:** `{risk['sensor_anomalies_count']}`\n"
-                f"- **Unresolved Incidents:** `{risk['unresolved_incidents_count']}`"
-            )
-            if anoms:
-                anom_lines = [
-                    f"  - `{a['sensor_id']}` ({a['zone_id']} — {a['sensor_type']}): **{a['value']} {a['unit']}** "
-                    f"(normal max {a['normal_max']}, critical {a['critical_threshold']}, severity: `{a['severity']}`)"
-                    for a in anoms
-                ]
-                sections.append("**Sensor Anomalies:**\n" + "\n".join(anom_lines))
-            if preds or dets:
-                pred_txt = "; ".join(
-                    f"{p['zone_id']} risk_score={p['risk_score']} ({p['predicted_hazard']}, confirmed_fire={p['confirmed_fire']})"
-                    for p in preds
-                )
-                det_txt = "; ".join(
-                    f"{d['zone_id']} status={d['status']} (confirmed={d['confirmed']})"
-                    for d in dets
-                )
+            if summary.get("source_service") == "gateway":
+                counts = summary.get("counts", {})
+                lfr = summary.get("latest_fire_risk")
+                lfd = summary.get("latest_fire_detection")
+                lbp = summary.get("latest_blueprint")
+                sections.append(f"### [Live Gateway State — {summary.get('data_origin', 'ai_prediction')}] Current Plant Safety Status")
                 sections.append(
-                    f"**Predictions vs. Confirmed Fire Detections:**\n"
-                    f"  - Fire Prediction (`AGNI-PURVA-SIMULATED`): {pred_txt or 'None'}\n"
-                    f"  - Fire Detection (`AGNI-NETRA-SIMULATED`): {det_txt or 'None'}"
+                    f"- **Timestamp:** `{summary.get('timestamp')}`\n"
+                    f"- **Registered Cameras:** `{counts.get('registered_cameras', 0)}` | **Rooms:** `{counts.get('rooms', 0)}` | **Restricted Zones:** `{counts.get('restricted_zones', 0)}`\n"
+                    f"- **Active Vision Events:** `{counts.get('active_vision_events', 0)}`\n"
+                    f"- **Latest Fire Risk (PURVA):** `{lfr['risk_level']} ({lfr['prediction']}, loc={lfr['location_id']}, origin={lfr['data_origin']})`" if lfr else
+                    f"- **Timestamp:** `{summary.get('timestamp')}`\n"
+                    f"- **Registered Cameras:** `{counts.get('registered_cameras', 0)}` | **Rooms:** `{counts.get('rooms', 0)}` | **Restricted Zones:** `{counts.get('restricted_zones', 0)}`\n"
+                    f"- **Active Vision Events:** `{counts.get('active_vision_events', 0)}`\n"
+                    f"- **Latest Fire Risk (PURVA):** No assessments recorded yet."
                 )
-            abnormal_mch = [m for m in mach if m["operating_state"] != "running_normal"]
-            if abnormal_mch:
-                m_lines = [
-                    f"  - `{m['asset_id']}` ({m['asset_name']} in {m['zone_id']}): `{m['operating_state']}` — "
-                    f"Temp {m['temperature_c']} °C, Vibration {m['vibration_rms']} mm/s RMS (`{m['alert_status']}`)"
-                    for m in abnormal_mch
-                ]
-                sections.append("**Abnormal Machinery:**\n" + "\n".join(m_lines))
+                if lfd:
+                    sections.append(
+                        f"- **Latest Fire Detection (NETRA):** `{lfd['safety_state']}` at `{lfd['location_id']}` (cam=`{lfd['camera_id']}`, `confirmed_fire={lfd['confirmed_fire']}`, origin=`{lfd['data_origin']}`)"
+                    )
+                if lbp and "blueprint" in q_low:
+                    sections.append(
+                        f"- **Latest Blueprint:** `{lbp['external_blueprint_id']}` ({lbp['original_filename']}, status=`{lbp['status']}`)"
+                    )
+                sections.append("- **Advisory Notice:** All AI outputs are advisory only and require human verification before action.")
+            else:
+                risk = summary["risk_overview"]
+                anoms = summary["sensor_anomalies"]
+                preds = summary["fire_predictions_vs_detections"]["predictions"]
+                dets = summary["fire_predictions_vs_detections"]["confirmed_or_sensor_detections"]
+                mach = summary["machinery"]
 
-            bp = summary.get("latest_blueprint")
-            if "blueprint" in q_low and bp:
+                sections.append("### [Synthetic Test Fixtures] Current Plant Safety & Operational Status")
                 sections.append(
-                    f"**Latest Blueprint (Synthetic):** `{bp['id']}` ({bp['version']}) — {bp['title']} (`{bp['file_reference']}`), covering {bp['zones_covered']}."
+                    f"- **Overall Condition:** `{risk['overall_condition']}` *(Note: All operational telemetry is synthetic test fixture data; no live factory hardware is connected.)*\n"
+                    f"- **Confirmed Fire Detections:** `{risk['confirmed_fire_count']}` (vs. `{risk['fire_prediction_warnings']}` predictive thermal warning)\n"
+                    f"- **Active Sensor Anomalies:** `{risk['sensor_anomalies_count']}`\n"
+                    f"- **Unresolved Incidents:** `{risk['unresolved_incidents_count']}`"
                 )
+                if anoms:
+                    anom_lines = [
+                        f"  - `{a['sensor_id']}` ({a['zone_id']} — {a['sensor_type']}): **{a['value']} {a['unit']}** "
+                        f"(normal max {a['normal_max']}, critical {a['critical_threshold']}, severity: `{a['severity']}`)"
+                        for a in anoms
+                    ]
+                    sections.append("**Sensor Anomalies:**\n" + "\n".join(anom_lines))
+                if preds or dets:
+                    pred_txt = "; ".join(
+                        f"{p['zone_id']} risk_score={p['risk_score']} ({p['predicted_hazard']}, confirmed_fire={p['confirmed_fire']})"
+                        for p in preds
+                    )
+                    det_txt = "; ".join(
+                        f"{d['zone_id']} status={d['status']} (confirmed={d['confirmed']})"
+                        for d in dets
+                    )
+                    sections.append(
+                        f"**Predictions vs. Confirmed Fire Detections:**\n"
+                        f"  - Fire Prediction (`AGNI-PURVA-SIMULATED`): {pred_txt or 'None'}\n"
+                        f"  - Fire Detection (`AGNI-NETRA-SIMULATED`): {det_txt or 'None'}"
+                    )
+                abnormal_mch = [m for m in mach if m["operating_state"] != "running_normal"]
+                if abnormal_mch:
+                    m_lines = [
+                        f"  - `{m['asset_id']}` ({m['asset_name']} in {m['zone_id']}): `{m['operating_state']}` — "
+                        f"Temp {m['temperature_c']} °C, Vibration {m['vibration_rms']} mm/s RMS (`{m['alert_status']}`)"
+                        for m in abnormal_mch
+                    ]
+                    sections.append("**Abnormal Machinery:**\n" + "\n".join(m_lines))
+
+                bp = summary.get("latest_blueprint")
+                if "blueprint" in q_low and bp:
+                    sections.append(
+                        f"**Latest Blueprint (Synthetic):** `{bp['id']}` ({bp['version']}) — {bp['title']} (`{bp['file_reference']}`), covering {bp['zones_covered']}."
+                    )
 
         # 2. Room / Zone Occupancy
         if "get_zone_occupancy" in tool_outputs:
             occ = tool_outputs["get_zone_occupancy"]
-            sections.append("### [Synthetic Test Fixtures & Coverage Assessment] Room Occupancy")
-            if not occ.get("found"):
-                sections.append(
-                    f"- **Unavailable Information:** {occ.get('message')} Available zones: {', '.join(occ.get('available_zones', []))}."
-                )
-            else:
-                for z in occ["zones"]:
-                    sections.append(
-                        f"- **{z['name']} (`{z['zone_id']}`):** Current occupancy **{z['current_occupancy']} / {z['max_occupancy']}** max limit "
-                        f"(tracking confidence: `{z['occupancy_confidence']}`, badge events: `{z['recent_badge_events_count']}`)."
-                    )
-                    if z["insufficient_coverage_warning"]:
+            if occ.get("source_service") == "vision" and "rooms" in occ:
+                sections.append("### [Live Gateway Spatial State] Room Occupancy")
+                if not occ["rooms"]:
+                    sections.append(f"- **Unavailable Information:** {occ.get('note') or 'No matching room records in Gateway DB.'}")
+                else:
+                    for rm in occ["rooms"]:
                         sections.append(
-                            f"- **[Missing / Insufficient Coverage Warning]:** {z['coverage_note']} "
-                            f"Visual headcount should be cross-checked against physical badge access logs."
+                            f"- **{rm['room_name']} (`{rm['room_code']}`):** Observed workers **`{rm['observed_workers']}`** "
+                            f"(window: `{rm['window_minutes']}m`, origin: `{rm['data_origin']}`)."
                         )
+                        if rm.get("uncertainty_note"):
+                            sections.append(f"  - *Uncertainty:* {rm['uncertainty_note']}")
+            else:
+                sections.append("### [Synthetic Test Fixtures & Coverage Assessment] Room Occupancy")
+                if not occ.get("found"):
+                    sections.append(
+                        f"- **Unavailable Information:** {occ.get('message')} Available zones: {', '.join(occ.get('available_zones', []))}."
+                    )
+                else:
+                    for z in occ["zones"]:
+                        sections.append(
+                            f"- **{z['name']} (`{z['zone_id']}`):** Current occupancy **{z['current_occupancy']} / {z['max_occupancy']}** max limit "
+                            f"(tracking confidence: `{z['occupancy_confidence']}`, badge events: `{z['recent_badge_events_count']}`)."
+                        )
+                        if z["insufficient_coverage_warning"]:
+                            sections.append(
+                                f"- **[Missing / Insufficient Coverage Warning]:** {z['coverage_note']} "
+                                f"Visual headcount should be cross-checked against physical badge access logs."
+                            )
 
         # 3. Incidents
         if "get_recent_incidents" in tool_outputs:

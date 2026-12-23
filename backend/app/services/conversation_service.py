@@ -103,3 +103,15 @@ class ConversationManager:
                 "messages": msgs,
             })
         return result
+
+    def delete_conversation(self, db: Session, conversation_id: str, operator_id: str) -> str:
+        """Delete a conversation only if owned by operator_id. Returns 'deleted' | 'forbidden' | 'not_found'."""
+        conv = db.query(OperatorConversation).filter(OperatorConversation.id == conversation_id).first()
+        if not conv:
+            return "not_found"
+        if conv.operator_id != operator_id:
+            return "forbidden"
+        db.query(OperatorMessage).filter(OperatorMessage.conversation_id == conversation_id).delete()
+        db.delete(conv)
+        db.commit()
+        return "deleted"

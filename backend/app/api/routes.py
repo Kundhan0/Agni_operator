@@ -34,6 +34,7 @@ async def get_health(
         "database_seeded": factory_count > 0,
         "llm": llm_status,
         "qdrant": qdrant_status,
+        "gateway": container.gateway_client.status(),
         "safety_policy": {
             "physical_control_enabled": False,
             "mode": "advisory_only",
@@ -163,3 +164,21 @@ def get_conversation(
     if not msgs:
         raise HTTPException(status_code=404, detail=f"Conversation '{conversation_id}' not found or empty.")
     return {"conversation_id": conversation_id, "messages": msgs}
+
+
+@router.delete("/conversations/{conversation_id}")
+def delete_conversation(
+    conversation_id: str,
+    operator_id: str = Query(..., min_length=1, max_length=128),
+    _client: str = Depends(enforce_security),
+    container: ServiceContainer = Depends(get_container),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    outcome = container.conversation_manager.delete_conversation(
+        db=db, conversation_id=conversation_id, operator_id=operator_id
+    )
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail=f"Conversation '{conversation_id}' not found.")
+    if outcome == "forbidden":
+        raise HTTPException(status_code=403, detail="Not authorized to delete this conversation.")
+    return {"deleted": True, "conversation_id": conversation_id}

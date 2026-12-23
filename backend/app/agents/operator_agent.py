@@ -12,6 +12,7 @@ from app.llm.base import LLMMessage
 from app.security.safety_guard import detect_physical_control_request
 from app.services.conversation_service import ConversationManager
 from app.services.factory_service import FactoryStatusService
+from app.services.gateway_client import GatewayStateClient
 from app.services.incident_service import IncidentAnalysisService
 from app.services.knowledge_service import KnowledgeBaseService
 from app.services.llm_service import LLMService
@@ -32,6 +33,7 @@ class AgniOperatorAgent:
         factory_service: FactoryStatusService,
         conversation_manager: ConversationManager,
         response_service: ResponseGenerationService,
+        gateway_client: Optional[GatewayStateClient] = None,
     ) -> None:
         self.llm_service = llm_service
         self.knowledge_service = knowledge_service
@@ -40,11 +42,13 @@ class AgniOperatorAgent:
         self.factory_service = factory_service
         self.conversation_manager = conversation_manager
         self.response_service = response_service
+        self.gateway_client = gateway_client
         self.tool_executor = OperatorToolExecutor(
             factory_service=factory_service,
             sensor_service=sensor_service,
             incident_service=incident_service,
             knowledge_service=knowledge_service,
+            gateway_client=gateway_client,
         )
 
     def _plan_tools_for_query(self, query: str) -> List[tuple[str, Dict[str, Any]]]:
@@ -172,8 +176,8 @@ class AgniOperatorAgent:
                 elif second_resp and second_resp.error_detail:
                     llm_error_note = second_resp.error_detail
             elif first_resp and not first_resp.fallback_used and first_resp.content and not first_resp.tool_calls:
-                # Even if LLM didn't emit tool calls, still attach RAG citations for traceability
-                pass
+                # Preserve direct LLM answer while still attaching RAG citations below for traceability
+                llm_direct_answer = first_resp.content
             elif first_resp and first_resp.error_detail:
                 llm_error_note = first_resp.error_detail
 

@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -25,20 +25,34 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_version: str = "1.0.0"
     backend_host: str = "0.0.0.0"
-    backend_port: int = 8010
+    backend_port: int = 8002
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     data_root: Path = PROJECT_ROOT.parent / "agni-operator-data"
 
-    # Single Configurable OpenAI-Compatible External LLM
-    llm_provider_name: str = "openai-compatible"
+    # Single Configurable OpenAI-Compatible External LLM (supports both legacy & short env names)
+    llm_provider_name: str = Field(
+        default="openai-compatible",
+        validation_alias=AliasChoices("LLM_PROVIDER_NAME", "LLM_PROVIDER"),
+    )
     llm_base_url: str = "https://api.openai.com/v1"
-    llm_model_name: str = "gpt-4o-mini"
+    llm_model_name: str = Field(
+        default="gpt-4o-mini",
+        validation_alias=AliasChoices("LLM_MODEL_NAME", "LLM_MODEL"),
+    )
     llm_api_key: str = Field(default="", repr=False)
-    llm_timeout_seconds: float = 30.0
+    llm_timeout_seconds: float = Field(
+        default=30.0,
+        validation_alias=AliasChoices("LLM_TIMEOUT_SECONDS", "LLM_TIMEOUT"),
+    )
     llm_max_retries: int = 3
     llm_temperature: float = 0.1
     llm_max_tokens: int = 1200
+
+    # Phase 5: Central AGNI Gateway Read-Only Internal API
+    gateway_base_url: str = ""
+    gateway_service_key: str = Field(default="", repr=False)
+    gateway_timeout_seconds: float = 5.0
 
     # Configurable Embedding Model
     embedding_provider: str = "local_tfidf_svd"

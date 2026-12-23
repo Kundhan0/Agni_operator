@@ -21,6 +21,10 @@ def _resolve_db_url(raw_url: str) -> str:
         abs_path = (PROJECT_ROOT / rel).resolve()
         abs_path.parent.mkdir(parents=True, exist_ok=True)
         return f"sqlite:///{abs_path}"
+    if raw_url.startswith("sqlite:///") and not raw_url.startswith("sqlite:///:memory:"):
+        abs_path = Path(raw_url.replace("sqlite:///", "", 1))
+        abs_path.parent.mkdir(parents=True, exist_ok=True)
+        return f"sqlite:///{abs_path}"
     return raw_url
 
 
